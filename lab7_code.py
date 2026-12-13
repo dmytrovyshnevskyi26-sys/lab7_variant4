@@ -63,7 +63,7 @@ def fft_recursive(x: np.ndarray) -> np.ndarray:
 
     # 3. Обчислення поворотних множників і операція «метелика»
     
-    factor = np.exp(-2j * np.pi * np.arange(N // 2) / N) * odd
+    factor = np.exp(-2j * np.pi * np.arange(n_samples // 2) / n_samples) * odd
     return np.concatenate([even + factor, even - factor])
 
 
@@ -106,4 +106,76 @@ def main():
     speedup = dft_ms / fft_ms
     print(f"N={N_bench}: ДПФ = {dft_ms:.2f} мс, ШПФ = {fft_ms:.2f} мс, прискорення = {speedup:.2f}x")
 
-    
+    # 4. Дослідження похибки апроксимації для M = 1..N//2 та пошук M_opt
+    max_M = N // 2
+    M_values = np.arange(1, max_M + 1)
+    rmse_values = np.zeros(M_values.size, dtype=np.float64) 
+    for idx, m in enumerate(M_values):
+        x_rec_m = idft_approx(X_dft, int(m))
+        rmse_values[idx] = np.sqrt(np.mean((x_loaded - x_rec_m) ** 2))
+    valid_indices = np.where(rmse_values <= RMSE_MAX)[0]
+    m_opt = int(M_values[valid_indices[0]]) if valid_indices.size > 0 else max_M
+    rmse_opt = float(rmse_values[m_opt - 1])
+
+    x_rec_m1 = idft_approx(X_dft, M1)
+    x_rec_m2 = idft_approx(X_dft, M2)
+    x_rec_opt = idft_approx(X_dft, m_opt)
+    residuals = x_loaded - x_rec_opt
+
+    # 5. Інженерна візуалізація (4 панелі) та збереження звіту
+    fig, axes = plt.subplots(2, 2, layout="constrained")
+    ax_time, ax_spec, ax_rmse, ax_hist = axes.flat
+
+    # 5.1. Осцилограма: зашумлений сигнал і наближення для M1, M2, M_opt
+    ax_time.plot(t_loaded, x_loaded, "o", markersize=2.5, alpha=0.55, label="Виміри датчика (з шумом)")
+    ax_time.plot(t_loaded, x_rec_m1, "--", linewidth=1.3, label=f"M1 = {M1} (RMSE = {rmse_values[M1 - 1]:.2f} В)")
+    ax_time.plot(t_loaded, x_rec_m2, "-.", linewidth=1.3, label=f"M2 = {M2} (RMSE = {rmse_values[M2 - 1]:.2f} В)")
+    ax_time.plot(t_loaded, x_rec_opt, "-", linewidth=1.6, label=f"M_opt = {m_opt} (RMSE = {rmse_opt:.2f} В)")
+    ax_time.set_title("Часова область: сигнал та апроксимація рядом Фур'є")
+    ax_time.set_xlabel("Час t, с")
+    ax_time.set_ylabel("Амплітуда / Напруга, В")
+    ax_time.legend(loc="upper right", fontsize=8.5)
+
+    # 5.2. Амплітудний спектр на [0, fs / 2] з анотацією та текстом верифікації/бенчмарку
+    half_n = N // 2
+    freqs = np.arange(half_n) * (fs / N)
+    amp = np.zeros(half_n, dtype=np.float64)
+    amp[0] = np.abs(X_dft[0]) / N
+    amp[1:] = (2.0 / N) * np.abs(X_dft[1:half_n])
+
+    ax_spec.bar(freqs, amp, width=0.8)
+    ax_spec.set_xlim(0.0, fs / 2.0)
+    ax_spec.set_title("Амплітудний спектр сигналу")
+    ax_spec.set_xlabel("Частота f, Гц")
+    ax_spec.set_ylabel("Амплітуда A, В")
+
+    peak_idx = int(np.argmax(amp[1:]) + 1)
+    ax_spec.annotate(
+        f"f = {freqs[peak_idx]:.1f} Гц\n(A = {amp[peak_idx]:.2f} В)",
+        xy=(freqs[peak_idx], amp[peak_idx]),
+        xytext=(freqs[peak_idx] + 15, amp[peak_idx] * 0.85),
+        arrowprops={"arrowstyle": "->"},
+    )
+
+    info_text = (
+        f"Верифікація (N={N}):\n"
+        f"• ДПФ == np.fft.fft: {dft_matches}\n"
+        f"• ШПФ == np.fft.fft: {fft_matches}\n"
+        f"Бенчмарк (N={N_bench}):\n"
+        f"• ДПФ: {dft_ms:.1f} мс | ШПФ: {fft_ms:.1f} мс\n"
+        f"• Прискорення: {speedup:.1f}x"
+    )
+    ax_spec.text(
+        0.97,
+        0.95,
+        info_text,
+        transform=ax_spec.transAxes,
+        ha="right",
+        va="top",
+        fontsize=8.5,
+        bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.9},
+    )
+    plt.show()
+
+if __name__ == "__main__":
+    main()
