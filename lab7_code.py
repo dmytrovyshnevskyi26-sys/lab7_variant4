@@ -1,5 +1,8 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import time as time
+
+
 # Глобальні налаштування стилю звіту
 plt.rcParams["figure.figsize"] = (12.5, 8.5)
 plt.rcParams["font.size"] = 10
@@ -64,3 +67,43 @@ def fft_recursive(x: np.ndarray) -> np.ndarray:
     return np.concatenate([even + factor, even - factor])
 
 
+def main():
+    # 1. Генерація та збереження сигналу (N=256, T=1.0 с, fs=256 Гц, seed=4)
+    t = np.linspace(0, T, N, endpoint=False)
+    x0 = 3.0 * np.sign(np.sin(2.0 * np.pi * 3.0 * t))
+
+    rng = np.random.default_rng(seed=VARIANT)
+    noise = rng.normal(loc=0, scale=SIGMA, size=N)
+    x = x0 + noise
+
+    np.savez("signal_data.npz", t=t, x=x, x0=x0)
+    loaded = np.load("signal_data.npz")
+    t_loaded, x_loaded = loaded["t"], loaded["x"]
+
+    # 2. Спектральний аналіз і перевірка точності через np.allclose
+    X_dft = dft_matrix(x_loaded)
+    X_fft_rec = fft_recursive(x_loaded)
+    X_np_fft = np.fft.fft(x_loaded)
+
+    dft_matches = np.allclose(X_dft, X_np_fft)
+    fft_matches = np.allclose(X_fft_rec, X_np_fft)
+    print(f"Збіг dft_matrix з np.fft.fft: {dft_matches}")
+    print(f"Збіг fft_recursive з np.fft.fft: {fft_matches}")
+
+    # 3. Бенчмарк швидкодії для N = 1024
+    N_bench = 1024
+    t_bench = np.linspace(0.0, T, N_bench, endpoint=False)
+    x_bench = 3.0 * np.sign(np.sin(2.0 * np.pi * 3.0 * t_bench))
+
+    t0 = time.perf_counter()
+    _ = dft_matrix(x_bench)
+    dft_ms = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    _ = fft_recursive(x_bench)
+    fft_ms = (time.perf_counter() - t0) * 1000.0
+
+    speedup = dft_ms / fft_ms
+    print(f"N={N_bench}: ДПФ = {dft_ms:.2f} мс, ШПФ = {fft_ms:.2f} мс, прискорення = {speedup:.2f}x")
+
+    
