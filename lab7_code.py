@@ -175,6 +175,36 @@ def main():
         fontsize=8.5,
         bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.9},
     )
+
+    # 5.3. Похибка RMSE(M) у логарифмічній шкалі з порогом і точкою M_opt
+    ax_rmse.plot(M_values, rmse_values, linewidth=1.6, label="RMSE(M)")
+    ax_rmse.axhline(RMSE_MAX, linestyle="--", color="red", label=f"Поріг ({RMSE_MAX:.2f} В)")
+    ax_rmse.plot(m_opt, rmse_opt, "o", color="red")
+    ax_rmse.annotate(
+        f"M_opt = {m_opt}\n(RMSE = {rmse_opt:.3f} В)",
+        xy=(m_opt, rmse_opt),
+        xytext=(min(m_opt + 15, max_M - 20), rmse_opt * 1.8),
+        arrowprops={"arrowstyle": "->"},
+    )
+    ax_rmse.set_yscale("log")
+    ax_rmse.set_title("Похибка апроксимації залежно від M")
+    ax_rmse.set_xlabel("Кількість гармонік M")
+    ax_rmse.set_ylabel("RMSE, В (log)")
+    ax_rmse.legend()
+
+    # 5.4. Гістограма залишків e = x - x_rec_opt і нормальна крива
+    ax_hist.hist(residuals, bins=18, density=True, alpha=0.75, label="Залишки e")
+    mu = float(np.mean(residuals))
+    std = float(np.std(residuals, ddof=1))
+    grid_e = np.linspace(np.min(residuals), np.max(residuals), 200)
+    pdf_normal = (1.0 / (std * np.sqrt(2.0 * np.pi))) * np.exp(-0.5 * ((grid_e - mu) / std) ** 2)
+    ax_hist.plot(grid_e, pdf_normal, linewidth=1.8, label=f"N({mu:.2f}, {std:.2f}²)")
+    ax_hist.set_title(f"Розподіл залишків при M_opt = {m_opt}")
+    ax_hist.set_xlabel("Залишок e, В")
+    ax_hist.set_ylabel("Щільність")
+    ax_hist.legend()
+
+    fig.savefig("fourier_analysis_report.png", dpi=300, bbox_inches="tight")
     plt.show()
 
 if __name__ == "__main__":
